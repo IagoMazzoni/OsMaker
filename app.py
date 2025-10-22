@@ -1,131 +1,159 @@
-import tkinter as tk
-from tkinter import messagebox, ttk
-from database import conectar
+import sys
+from PyQt5 import QtWidgets, QtGui
+from database import listar_os, adicionar_os, atualizar_os, excluir_os
 from pdf_generator import gerar_pdf
 
-conn = conectar()
-cursor = conn.cursor()
+class OrdemServicoApp(QtWidgets.QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Sistema de Ordens de Serviço")
+        self.setGeometry(100, 100, 850, 600)
+        self.setStyleSheet("background-color: #f9f9f9;")
+        self.layout = QtWidgets.QVBoxLayout()
+        self.setLayout(self.layout)
 
-def atualizar_lista():
-    for item in tree.get_children():
-        tree.delete(item)
+        self._criar_campos()
+        self._criar_tabela()
+        self._criar_botoes()
+        self._carregar_dados()
 
-    cursor.execute("SELECT * FROM ordens_servico")
-    for row in cursor.fetchall():
-        tree.insert("", "end", values=row)
+    def _criar_campos(self):
+        form_layout = QtWidgets.QGridLayout()
 
-def adicionar_os():
-    cliente = entry_cliente.get()
-    descricao = entry_descricao.get()
-    valor = entry_valor.get()
-    data = entry_data.get()
+        self.input_cliente = QtWidgets.QLineEdit()
+        self.input_cliente.setPlaceholderText("Nome do cliente")
+        self.input_cliente.setStyleSheet("padding: 6px;")
 
-    if not cliente or not descricao or not valor or not data:
-        messagebox.showwarning("Aviso", "Preencha todos os campos!")
-        return
+        self.input_descricao = QtWidgets.QLineEdit()
+        self.input_descricao.setPlaceholderText("Descrição do serviço")
+        self.input_descricao.setStyleSheet("padding: 6px;")
 
-    cursor.execute("INSERT INTO ordens_servico (cliente, descricao, valor, data) VALUES (?, ?, ?, ?)",
-                   (cliente, descricao, valor, data))
-    conn.commit()
-    atualizar_lista()
-    limpar_campos()
-    messagebox.showinfo("Sucesso", "Ordem de serviço adicionada!")
+        self.input_valor = QtWidgets.QLineEdit()
+        self.input_valor.setPlaceholderText("Valor (R$)")
+        self.input_valor.setStyleSheet("padding: 6px;")
 
-def editar_os():
-    selecionado = tree.focus()
-    if not selecionado:
-        messagebox.showwarning("Aviso", "Selecione uma OS para editar!")
-        return
+        self.input_data = QtWidgets.QLineEdit()
+        self.input_data.setPlaceholderText("Data (DD/MM/AAAA)")
+        self.input_data.setStyleSheet("padding: 6px;")
 
-    valores = tree.item(selecionado, "values")
-    nova_descricao = entry_descricao.get()
-    novo_valor = entry_valor.get()
+        self.input_busca = QtWidgets.QLineEdit()
+        self.input_busca.setPlaceholderText("Buscar por cliente...")
+        self.input_busca.textChanged.connect(self._filtrar)
 
-    cursor.execute("UPDATE ordens_servico SET descricao=?, valor=? WHERE id=?",
-                   (nova_descricao, novo_valor, valores[0]))
-    conn.commit()
-    atualizar_lista()
-    messagebox.showinfo("Sucesso", "Ordem de serviço atualizada!")
+        form_layout.addWidget(QtWidgets.QLabel("Cliente:"), 0, 0)
+        form_layout.addWidget(self.input_cliente, 0, 1)
+        form_layout.addWidget(QtWidgets.QLabel("Descrição:"), 1, 0)
+        form_layout.addWidget(self.input_descricao, 1, 1)
+        form_layout.addWidget(QtWidgets.QLabel("Valor (R$):"), 2, 0)
+        form_layout.addWidget(self.input_valor, 2, 1)
+        form_layout.addWidget(QtWidgets.QLabel("Data:"), 3, 0)
+        form_layout.addWidget(self.input_data, 3, 1)
+        form_layout.addWidget(self.input_busca, 0, 2, 1, 2)
 
-def excluir_os():
-    selecionado = tree.focus()
-    if not selecionado:
-        messagebox.showwarning("Aviso", "Selecione uma OS para excluir!")
-        return
+        self.layout.addLayout(form_layout)
 
-    valores = tree.item(selecionado, "values")
-    cursor.execute("DELETE FROM ordens_servico WHERE id=?", (valores[0],))
-    conn.commit()
-    atualizar_lista()
-    messagebox.showinfo("Sucesso", "Ordem de serviço excluída!")
+    def _criar_tabela(self):
+        self.tabela = QtWidgets.QTableWidget()
+        self.tabela.setColumnCount(5)
+        self.tabela.setHorizontalHeaderLabels(["ID", "Cliente", "Descrição", "Valor (R$)", "Data"])
+        self.tabela.horizontalHeader().setStretchLastSection(True)
+        self.layout.addWidget(self.tabela)
 
-def gerar_pdf_os():
-    selecionado = tree.focus()
-    if not selecionado:
-        messagebox.showwarning("Aviso", "Selecione uma OS para gerar o PDF!")
-        return
+    def _criar_botoes(self):
+        botoes_layout = QtWidgets.QHBoxLayout()
 
-    valores = tree.item(selecionado, "values")
-    ordem = {
-        "id": int(valores[0]),
-        "cliente": valores[1],
-        "descricao": valores[2],
-        "valor": float(valores[3]),
-        "data": valores[4]
-    }
-    arquivo = gerar_pdf(ordem)
-    messagebox.showinfo("PDF Gerado", f"Arquivo salvo como: {arquivo}")
+        btn_add = QtWidgets.QPushButton("Adicionar")
+        btn_add.clicked.connect(self._adicionar)
 
-def limpar_campos():
-    entry_cliente.delete(0, tk.END)
-    entry_descricao.delete(0, tk.END)
-    entry_valor.delete(0, tk.END)
-    entry_data.delete(0, tk.END)
+        btn_edit = QtWidgets.QPushButton("Editar")
+        btn_edit.clicked.connect(self._editar)
 
-# ---------- Interface ----------
-janela = tk.Tk()
-janela.title("Sistema de Ordens de Serviço")
-janela.geometry("800x500")
+        btn_del = QtWidgets.QPushButton("Excluir")
+        btn_del.clicked.connect(self._excluir)
 
-# Campos de entrada
-tk.Label(janela, text="Cliente:").grid(row=0, column=0, padx=5, pady=5, sticky="e")
-entry_cliente = tk.Entry(janela, width=30)
-entry_cliente.grid(row=0, column=1)
+        btn_pdf = QtWidgets.QPushButton("Gerar PDF")
+        btn_pdf.clicked.connect(self._gerar_pdf)
 
-tk.Label(janela, text="Descrição:").grid(row=1, column=0, padx=5, pady=5, sticky="e")
-entry_descricao = tk.Entry(janela, width=30)
-entry_descricao.grid(row=1, column=1)
+        for btn in [btn_add, btn_edit, btn_del, btn_pdf]:
+            btn.setStyleSheet("padding: 8px 16px; background-color: #0078d7; color: white; border-radius: 6px;")
+            botoes_layout.addWidget(btn)
 
-tk.Label(janela, text="Valor (R$):").grid(row=2, column=0, padx=5, pady=5, sticky="e")
-entry_valor = tk.Entry(janela, width=30)
-entry_valor.grid(row=2, column=1)
+        self.layout.addLayout(botoes_layout)
 
-tk.Label(janela, text="Data:").grid(row=3, column=0, padx=5, pady=5, sticky="e")
-entry_data = tk.Entry(janela, width=30)
-entry_data.grid(row=3, column=1)
+    def _carregar_dados(self, filtro=None):
+        dados = listar_os(filtro)
+        self.tabela.setRowCount(0)
+        for linha, ordem in enumerate(dados):
+            self.tabela.insertRow(linha)
+            for coluna, valor in enumerate(ordem):
+                self.tabela.setItem(linha, coluna, QtWidgets.QTableWidgetItem(str(valor)))
 
-# Botões
-tk.Button(janela, text="Adicionar", command=adicionar_os, width=15).grid(row=0, column=2, padx=10)
-tk.Button(janela, text="Editar", command=editar_os, width=15).grid(row=1, column=2)
-tk.Button(janela, text="Excluir", command=excluir_os, width=15).grid(row=2, column=2)
-tk.Button(janela, text="Gerar PDF", command=gerar_pdf_os, width=15).grid(row=3, column=2)
+    def _adicionar(self):
+        cliente = self.input_cliente.text()
+        descricao = self.input_descricao.text()
+        valor = self.input_valor.text()
+        data = self.input_data.text()
 
-# Tabela
-tree = ttk.Treeview(janela, columns=("ID", "Cliente", "Descrição", "Valor", "Data"), show="headings")
-tree.heading("ID", text="ID")
-tree.heading("Cliente", text="Cliente")
-tree.heading("Descrição", text="Descrição")
-tree.heading("Valor", text="Valor (R$)")
-tree.heading("Data", text="Data")
-tree.grid(row=5, column=0, columnspan=3, padx=10, pady=10, sticky="nsew")
+        if not cliente or not descricao or not valor or not data:
+            QtWidgets.QMessageBox.warning(self, "Aviso", "Preencha todos os campos!")
+            return
 
-# Scrollbar
-scroll = ttk.Scrollbar(janela, orient="vertical", command=tree.yview)
-tree.configure(yscroll=scroll.set)
-scroll.grid(row=5, column=3, sticky="ns")
+        adicionar_os(cliente, descricao, float(valor), data)
+        self._carregar_dados()
+        QtWidgets.QMessageBox.information(self, "Sucesso", "Ordem adicionada com sucesso!")
 
-janela.grid_rowconfigure(5, weight=1)
-janela.grid_columnconfigure(1, weight=1)
+    def _editar(self):
+        linha = self.tabela.currentRow()
+        if linha < 0:
+            QtWidgets.QMessageBox.warning(self, "Aviso", "Selecione uma OS para editar.")
+            return
 
-atualizar_lista()
-janela.mainloop()
+        id_os = int(self.tabela.item(linha, 0).text())
+        nova_desc = self.input_descricao.text()
+        novo_valor = self.input_valor.text()
+
+        if not nova_desc or not novo_valor:
+            QtWidgets.QMessageBox.warning(self, "Aviso", "Preencha a nova descrição e valor.")
+            return
+
+        atualizar_os(id_os, nova_desc, float(novo_valor))
+        self._carregar_dados()
+        QtWidgets.QMessageBox.information(self, "Sucesso", "Ordem atualizada!")
+
+    def _excluir(self):
+        linha = self.tabela.currentRow()
+        if linha < 0:
+            QtWidgets.QMessageBox.warning(self, "Aviso", "Selecione uma OS para excluir.")
+            return
+
+        id_os = int(self.tabela.item(linha, 0).text())
+        excluir_os(id_os)
+        self._carregar_dados()
+        QtWidgets.QMessageBox.information(self, "Sucesso", "Ordem excluída!")
+
+    def _gerar_pdf(self):
+        linha = self.tabela.currentRow()
+        if linha < 0:
+            QtWidgets.QMessageBox.warning(self, "Aviso", "Selecione uma OS para gerar PDF.")
+            return
+
+        ordem = {
+            "id": int(self.tabela.item(linha, 0).text()),
+            "cliente": self.tabela.item(linha, 1).text(),
+            "descricao": self.tabela.item(linha, 2).text(),
+            "valor": float(self.tabela.item(linha, 3).text()),
+            "data": self.tabela.item(linha, 4).text()
+        }
+        arquivo = gerar_pdf(ordem)
+        QtWidgets.QMessageBox.information(self, "PDF Gerado", f"Arquivo salvo como: {arquivo}")
+
+    def _filtrar(self):
+        texto = self.input_busca.text()
+        self._carregar_dados(filtro=texto)
+
+# -------- Executa o app --------
+if __name__ == "__main__":
+    app = QtWidgets.QApplication(sys.argv)
+    janela = OrdemServicoApp()
+    janela.show()
+    sys.exit(app.exec_())

@@ -16,6 +16,8 @@ from reportlab.pdfgen import canvas
 from reportlab.lib import colors
 from reportlab.platypus import Table, TableStyle
 from PyQt5 import QtWidgets, QtCore, QtGui
+import os
+from pathlib import Path
 
 DB_FILENAME = "os_sqlite.db"
 
@@ -204,9 +206,19 @@ def gerar_pdf(ordem: dict):
     os_num = ordem.get("os_num") or str(ordem.get("id", ""))
     cliente_nome = ordem.get("cliente", "Cliente")
     safe_cliente = _limpar_nome_arquivo(cliente_nome)[:30] or "cliente"
-    nome_arquivo = f"OrdemServico_{os_num}_{safe_cliente}.pdf"
 
-    c = canvas.Canvas(nome_arquivo, pagesize=A4)
+
+    # Obtém a pasta Downloads do usuário
+    downloads_dir = Path.home() / "Downloads"
+
+    # Garante que a pasta existe (caso raro de ela ter sido removida)
+    downloads_dir.mkdir(parents=True, exist_ok=True)
+
+    nome_arquivo = f"OrdemServico_{os_num}_{safe_cliente}.pdf"
+    caminho_pdf = downloads_dir / nome_arquivo
+
+    c = canvas.Canvas(str(caminho_pdf), pagesize=A4)
+
     largura, altura = A4
     margem = 40
     linha = altura - margem
@@ -813,20 +825,53 @@ class MainWindow(QtWidgets.QMainWindow):
         self.btn_pdf.clicked.connect(self._gerar_pdf)
 
     def _carregar_tabela(self, filtro=None):
+        # Desativa ordenação temporariamente
+        self.table.setSortingEnabled(False)
         rows = listar_todos(self.conn, filtro_cliente=filtro)
+
+        # Limpa tabela antes de recarregar
         self.table.setRowCount(0)
+
         for row in rows:
-            r = self.table.rowCount()
-            self.table.insertRow(r)
-            idv = row["id"]
-            os_num = row["os_num"] or ""
-            cliente = row["cliente"] or ""
-            data = row["data"] or ""
-            status = row["status"] or ""
-            total = float(row["total_geral"] or 0)
-            descricao = (row["descricao"] or "")[:80]
-            for c, val in enumerate([str(idv), os_num, cliente, data, status, f"{total:.2f}", descricao]):
-                self.table.setItem(r, c, QtWidgets.QTableWidgetItem(str(val)))
+            try:
+                # Converte sqlite3.Row para dict, para evitar problemas de tipo
+                if not isinstance(row, dict):
+                    row = dict(row)
+
+                r = self.table.rowCount()
+                self.table.insertRow(r)
+
+                idv = row.get("id", "")
+                os_num = row.get("os_num", "") or ""
+                cliente = row.get("cliente", "") or ""
+                data = row.get("data", "") or ""
+                status = row.get("status", "") or ""
+                total = float(row.get("total_geral") or 0)
+                descricao = (row.get("descricao") or "")[:80]
+
+                valores = [
+                    str(idv),
+                    str(os_num),
+                    str(cliente),
+                    str(data),
+                    str(status),
+                    f"{total:.2f}",
+                    descricao
+                ]
+
+                for c, val in enumerate(valores):
+                    item = QtWidgets.QTableWidgetItem(val)
+                    # Centraliza valores numéricos
+                    if c in (0, 5):
+                        item.setTextAlignment(QtCore.Qt.AlignCenter)
+                    self.table.setItem(r, c, item)
+
+            except Exception as e:
+                print(f"[ERRO ao carregar linha]: {e}")
+
+        # Reativa ordenação
+        self.table.setSortingEnabled(True)
+
 
     def _obter_selecao(self):
         sel = self.table.selectionModel().selectedRows()

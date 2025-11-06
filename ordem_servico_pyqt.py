@@ -840,7 +840,11 @@ class MainWindow(QtWidgets.QMainWindow):
         cursor = self.conn.cursor()
         cursor.execute("SELECT * FROM ordens_servico WHERE id=?", (idv,))
         row = cursor.fetchone()
-        return row
+        if not row:
+            return None
+        # converte para dict para uso seguro em .get()
+        return dict(row)
+
 
     def _abrir_form_adicionar(self):
         self.page_form.limpar()

@@ -18,6 +18,13 @@ from reportlab.platypus import Table, TableStyle
 from PyQt5 import QtWidgets, QtCore, QtGui
 import os
 from pathlib import Path
+import tempfile
+from PyQt5.QtWebEngineWidgets import QWebEngineView
+from PyQt5.QtWidgets import QDialog, QVBoxLayout, QPushButton, QHBoxLayout, QMessageBox
+from PyQt5.QtCore import QUrl
+from pathlib import Path
+import shutil
+import time
 
 DB_FILENAME = "os_sqlite.db"
 
@@ -193,7 +200,58 @@ def _limpar_nome_arquivo(text):
     cleaned = re.sub(r"[^A-Za-z0-9_\-]", "_", only_ascii)
     return cleaned
 
-def gerar_pdf(ordem: dict):
+
+
+
+class PDFPreviewDialog(QDialog):
+    def __init__(self, pdf_path, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Pré-visualização da Ordem de Serviço")
+        self.resize(800, 600)
+        self.pdf_path = pdf_path
+
+        layout = QVBoxLayout(self)
+
+        # Visualizador de PDF (usa o motor do navegador)
+        self.viewer = QWebEngineView()
+        self.viewer.load(QUrl.fromLocalFile(os.path.abspath(pdf_path)))
+        layout.addWidget(self.viewer)
+
+        # Botões
+        buttons_layout = QHBoxLayout()
+        self.btn_salvar = QPushButton("Salvar PDF")
+        self.btn_descartar = QPushButton("Descartar")
+        buttons_layout.addWidget(self.btn_salvar)
+        buttons_layout.addWidget(self.btn_descartar)
+        layout.addLayout(buttons_layout)
+
+        # Conexões
+        self.btn_salvar.clicked.connect(self._salvar_pdf)
+        self.btn_descartar.clicked.connect(self._descartar_pdf)
+
+    def _salvar_pdf(self):
+        downloads_dir = Path.home() / "Downloads"
+        downloads_dir.mkdir(exist_ok=True)
+        destino = downloads_dir / Path(self.pdf_path).name
+
+        try:
+            shutil.move(self.pdf_path, destino)
+            QMessageBox.information(self, "PDF Salvo", f"Arquivo salvo em:\n{destino}")
+        except Exception as e:
+            QMessageBox.warning(self, "Erro", f"Não foi possível salvar o PDF:\n{e}")
+        self.close()
+
+    def _descartar_pdf(self):
+        try:
+            if os.path.exists(self.pdf_path):
+                os.remove(self.pdf_path)
+        except Exception as e:
+            print(f"Erro ao remover temporário: {e}")
+        self.close()
+
+
+
+def gerar_pdf(ordem: dict, output_path=None):
     """
     Gera PDF com:
     - topo: ORDEM DE SERVIÇO Nº [6 quadrados]
@@ -215,9 +273,16 @@ def gerar_pdf(ordem: dict):
     downloads_dir.mkdir(parents=True, exist_ok=True)
 
     nome_arquivo = f"OrdemServico_{os_num}_{safe_cliente}.pdf"
-    caminho_pdf = downloads_dir / nome_arquivo
+    # Se foi fornecido um caminho (ex: temporário), usa ele
+    if output_path:
+        caminho_pdf = Path(output_path)
+    else:
+        downloads_dir = Path.home() / "Downloads"
+        downloads_dir.mkdir(parents=True, exist_ok=True)
+        caminho_pdf = downloads_dir / nome_arquivo
 
     c = canvas.Canvas(str(caminho_pdf), pagesize=A4)
+
 
     largura, altura = A4
     margem = 40
@@ -376,7 +441,9 @@ def gerar_pdf(ordem: dict):
     c.drawString(margem + 330, linha - 15, "DE ACORDO / PROPRIETÁRIO")
 
     c.save()
-    return nome_arquivo
+    time.sleep(0.2)
+    return str(caminho_pdf)
+
 
 # ---------------- Formulário OS (com tabelas lado a lado) ----------------
 
@@ -717,6 +784,7 @@ class FormOrdemServico(QtWidgets.QWidget):
 
     def _gerar_pdf_clicked(self):
         dados = self._montar_ordem_from_form()
+
         # recalcula totais antes
         serv = dados.get("servicos", [])
         prod = dados.get("produtos", [])
@@ -725,8 +793,21 @@ class FormOrdemServico(QtWidgets.QWidget):
         dados["total_servicos"] = total_serv
         dados["total_pecas"] = total_pecas
         dados["total_geral"] = total_serv + total_pecas
-        arquivo = gerar_pdf(dados)
-        QtWidgets.QMessageBox.information(self, "PDF Gerado", f"Arquivo salvo como: {arquivo}")
+
+        # Gera PDF temporário
+        tmp_dir = tempfile.gettempdir()
+        cliente = dados.get("cliente", "cliente")
+        os_num = dados.get("os_num", "000000")
+        safe_name = f"OrdemServico_{os_num}_{_limpar_nome_arquivo(cliente)}.pdf"
+        tmp_path = os.path.join(tmp_dir, safe_name)
+
+        # Cria PDF temporário
+        gerar_pdf(dados, output_path=tmp_path)
+
+        # Mostra preview
+        preview = PDFPreviewDialog(tmp_path, self)
+        preview.exec_()
+
 
     def _montar_ordem_from_form(self):
         servicos = self._coletar_servicos()
@@ -940,23 +1021,29 @@ class MainWindow(QtWidgets.QMainWindow):
             self._carregar_tabela()
 
     def _gerar_pdf(self):
+        from pathlib import Path
+        import tempfile
+        import os
+
         dados = self._obter_selecao()
         if not dados:
             QtWidgets.QMessageBox.warning(self, "Aviso", "Selecione uma OS para gerar PDF.")
             return
-        # transformar row em dict e converter JSON
-        ordem = dict(dados)
-        # parse JSON fields
-        try:
-            ordem["servicos"] = json.loads(ordem.get("servicos_json") or "[]")
-        except Exception:
-            ordem["servicos"] = []
-        try:
-            ordem["produtos"] = json.loads(ordem.get("produtos_json") or "[]")
-        except Exception:
-            ordem["produtos"] = []
-        arquivo = gerar_pdf(ordem)
-        QtWidgets.QMessageBox.information(self, "PDF Gerado", f"Arquivo salvo como: {arquivo}")
+
+        # cria PDF temporário
+        tmp_dir = tempfile.gettempdir()
+        cliente = dados.get("cliente", "cliente")
+        os_num = dados.get("os_num", str(dados.get("id", "")))
+        safe_name = f"OrdemServico_{os_num}_{_limpar_nome_arquivo(cliente)}.pdf"
+        tmp_path = os.path.join(tmp_dir, safe_name)
+
+        # gera PDF temporário
+        gerar_pdf(dados, output_path=tmp_path)
+
+        # abre preview com opção de salvar
+        preview = PDFPreviewDialog(tmp_path, self)
+        preview.exec_()
+
 
     def closeEvent(self, event):
         try:

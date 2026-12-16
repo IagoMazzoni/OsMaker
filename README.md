@@ -1,4 +1,4 @@
-# OsMaker 2.3 — Ordens de Serviço para oficina mecânica
+# OsMaker 2.4 — Ordens de Serviço para oficina mecânica
 
 Sistema de mesa (desktop) que funciona **offline**. A única conexão é opcional: ao abrir, ele procura uma versão nova no GitHub
 (pode ser desligada em Configurações; sem internet, nada acontece).
@@ -54,6 +54,12 @@ do catálogo depois não altera OS antigas.
 Para instalar no computador da oficina **sem Python**, baixe o `OsMaker.exe` da página de Releases do GitHub
 (ou gere com `gerar_exe.bat`). Coloque-o numa pasta do usuário, por exemplo `C:\OsMaker\`, e abra. **Não use
 `C:\Arquivos de Programas`**: ali o Windows não deixa o programa se atualizar. O banco fica em `C:\OsMaker\dados\`.
+
+## Atalho com a logo
+
+Na primeira vez que o OsMaker.exe abre, ele pergunta se deve criar o atalho "OsMaker" na área de trabalho e no
+Menu Iniciar (pergunta uma vez só). Para criar de novo: Configurações → *Criar atalho*. O atalho usa a logo salva em
+`dados\OsMaker.ico`, então continua com a logo certa depois das atualizações.
 
 ## Atualizações
 

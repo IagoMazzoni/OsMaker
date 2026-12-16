@@ -177,11 +177,13 @@ def instalar(novo_exe, alvo=None):
 
 
 def limpar_versao_antiga():
-    """Apaga o 'OsMaker_antigo.exe' deixado pela última atualização (chamado ao abrir)."""
+    """Apaga o 'OsMaker_antigo.exe' deixado pela última atualização (chamado ao abrir).
+    Retorna True se havia um, ou seja, se o programa acabou de ser atualizado."""
     if not empacotado():
-        return
+        return False
     alvo = exe_atual()
     antigo = alvo.with_name(alvo.stem + SUFIXO_ANTIGO + alvo.suffix)
+    acabou_de_atualizar = antigo.exists()
     try:
         antigo.unlink(missing_ok=True)
     except OSError:
@@ -191,6 +193,7 @@ def limpar_versao_antiga():
             resto.unlink()
         except OSError:
             pass
+    return acabou_de_atualizar
 
 
 def reabrir(exe):

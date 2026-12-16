@@ -6,7 +6,7 @@ from pathlib import Path
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from . import __version__
-from . import atualizacao
+from . import atalho, atualizacao
 from .ui_atualizacao import GerenciadorAtualizacao
 from .database import STATUS_OS, TIPOS_ITEM
 from .dialogs import ClienteDialog, ItemCatalogoDialog, OrdemDialog, VeiculoDialog
@@ -588,6 +588,13 @@ class AbaConfig(QtWidgets.QWidget):
         lay.addWidget(bu)
         lay.addStretch(1)
 
+        b_atalho = QtWidgets.QPushButton("Criar atalho na área de trabalho e no Menu Iniciar")
+        b_atalho.setVisible(atalho.disponivel())
+        hu2 = QtWidgets.QHBoxLayout()
+        hu2.addWidget(b_atalho)
+        hu2.addStretch(1)
+        lu.addLayout(hu2)
+        b_atalho.clicked.connect(lambda: janela.criar_atalho(avisar=True))
         b_verificar.clicked.connect(lambda: janela.atualizador.verificar(manual=True))
         b_arquivo.clicked.connect(lambda: janela.atualizador.atualizar_de_arquivo())
         self.auto_atualizar.toggled.connect(
@@ -724,10 +731,44 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage("Dica: preencha os dados da oficina em Configurações (F4) "
                                          "para aparecerem no PDF.", 15000)
 
-        atualizacao.limpar_versao_antiga()
+        if atualizacao.limpar_versao_antiga():
+            atalho.renovar_icone_do_exe()  # Explorer às vezes guarda o ícone antigo do .exe
+        if atalho.disponivel():
+            QtCore.QTimer.singleShot(800, self._oferecer_atalho)
         if atualizacao.empacotado() and self.db.get_config().get("verificar_atualizacoes", "1") != "0":
             # espera a janela aparecer; a consulta roda em segundo plano e não trava nada
             QtCore.QTimer.singleShot(2000, lambda: self.atualizador.verificar())
+
+    def _oferecer_atalho(self):
+        """Pergunta uma única vez se deve criar o atalho com a logo."""
+        cfg = self.db.get_config()
+        if cfg.get("atalho_perguntado") == "1":
+            return
+        self.db.set_config({"atalho_perguntado": "1"})
+        try:
+            if atalho.existem():
+                return
+        except Exception:  # noqa: BLE001
+            return
+        r = QtWidgets.QMessageBox.question(
+            self, "Atalho do OsMaker",
+            "Deseja criar um atalho do OsMaker, com a logo, na área de trabalho e no Menu Iniciar?\n\n"
+            "Se mudar de ideia, há um botão para isso em Configurações (F4).",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.Yes)
+        if r == QtWidgets.QMessageBox.Yes:
+            self.criar_atalho()
+
+    def criar_atalho(self, avisar=False):
+        try:
+            criados = atalho.criar()
+        except Exception as e:  # noqa: BLE001
+            return erro(self, f"Não foi possível criar o atalho:\n{e}")
+        if not criados:
+            return erro(self, "O Windows não permitiu criar o atalho.")
+        self.statusBar().showMessage("Atalho do OsMaker criado na área de trabalho e no Menu Iniciar.", 6000)
+        if avisar:
+            QtWidgets.QMessageBox.information(self, "Atalho criado",
+                                              "Atalho criado em:\n" + "\n".join(str(p) for p in criados))
 
     def _ir_aba(self, i):
         self.abas.setCurrentIndex(i)

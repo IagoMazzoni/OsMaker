@@ -13,7 +13,7 @@ from PyQt5 import QtCore, QtWidgets
 
 from osmaker.database import Database
 from osmaker.main_window import MainWindow
-from osmaker.util import pasta_app
+from osmaker.util import ESTILO, pasta_app
 
 
 def caminho_banco():
@@ -31,6 +31,10 @@ def main():
     app = QtWidgets.QApplication(sys.argv)
     app.setApplicationName("OsMaker")
     app.setStyle("Fusion")
+    app.setStyleSheet(ESTILO)
+    fonte = app.font()
+    fonte.setPointSize(int(QtCore.QSettings("OsMaker", "OsMaker").value("fonte", 10)))
+    app.setFont(fonte)
     QtCore.QLocale.setDefault(QtCore.QLocale(QtCore.QLocale.Portuguese, QtCore.QLocale.Brazil))
 
     def excecao(tipo, valor, tb):

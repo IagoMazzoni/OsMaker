@@ -1,4 +1,4 @@
-# OsMaker 2.0 — Ordens de Serviço para oficina mecânica
+# OsMaker 2.1 — Ordens de Serviço para oficina mecânica
 
 Sistema de mesa (desktop) que roda **100% offline**: nenhum acesso à internet ou rede.
 Todos os dados ficam em um único arquivo SQLite em `dados/osmaker.db`, na pasta do programa.
@@ -17,6 +17,32 @@ Todos os dados ficam em um único arquivo SQLite em `dados/osmaker.db`, na pasta
 
 A OS guarda uma cópia dos dados do cliente/veículo e dos preços no momento em que foi salva, então mudar o cadastro ou o preço
 do catálogo depois não altera OS antigas.
+
+## Atalhos e facilidades de uso
+
+| Atalho | O que faz |
+|---|---|
+| Ctrl+N | Nova OS (em qualquer tela) |
+| Ctrl+F | Vai para a busca da aba atual |
+| ↑ ↓ na busca | Anda pela lista sem tirar a mão do teclado |
+| Enter | Abre / edita o item selecionado |
+| Ctrl+P | Gera o PDF da OS selecionada (ou salva e gera, dentro da OS) |
+| Delete | Exclui o selecionado (sempre pede confirmação) |
+| F1 a F4 | Troca de aba |
+| F5 | Recarrega as listas |
+| Ctrl + / Ctrl − | Aumenta / diminui a letra (fica salvo) |
+| Dentro da OS: Ctrl+S, Ins, Del, Esc | Salvar, adicionar do catálogo, remover item, fechar |
+
+- Botão direito em qualquer lista mostra as ações disponíveis para a linha.
+- Botões que precisam de uma linha selecionada ficam apagados até você selecionar.
+- Clique no título de uma coluna para ordenar.
+- Status das OS têm cores, e os contadores acima da lista (Aberta, Em andamento…) filtram com um clique.
+- Ao fechar uma OS com alterações não salvas, o sistema pergunta se quer salvar.
+- Campos com problema ficam destacados em vermelho e recebem o foco.
+- CPF/CNPJ e telefones são formatados automaticamente; a placa é digitada sempre em maiúsculas.
+- Digitar o nome de um cliente que não existe na OS oferece cadastrá-lo na hora.
+- A janela lembra o tamanho, a posição e a última aba usada.
+- A aba Configurações avisa quando o último backup tem mais de 7 dias.
 
 ## Como rodar (Windows)
 

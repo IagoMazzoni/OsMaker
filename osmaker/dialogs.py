@@ -3,8 +3,11 @@
 from PyQt5 import QtCore, QtWidgets
 
 from .database import STATUS_OS, TIPOS_ITEM
-from .util import (campo_data, campo_dinheiro, erro, fmt_num, fmt_valor, item, ler_data, moeda,
-                   parse_num, preparar_tabela)
+from PyQt5 import QtGui
+
+from .util import (Tabela, campo_data, campo_dinheiro, confirmar, erro, fmt_num, fmt_valor,
+                   formatar_documento, formatar_telefone, item, ler_data, marcar, moeda, parse_num,
+                   preparar_tabela)
 
 UFS = ["", "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR",
        "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"]
@@ -13,20 +16,31 @@ UFS = ["", "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS
 def _botoes(dialog, ok="Salvar"):
     bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
     bb.button(QtWidgets.QDialogButtonBox.Ok).setText(ok)
+    marcar(bb.button(QtWidgets.QDialogButtonBox.Ok), primario=True)
     bb.button(QtWidgets.QDialogButtonBox.Cancel).setText("Cancelar")
     bb.accepted.connect(dialog.accept)
     bb.rejected.connect(dialog.reject)
     return bb
 
 
+def _invalido(widget, msg, parent):
+    """Destaca o campo em vermelho, coloca o foco nele e explica o problema."""
+    marcar(widget, invalido=True)
+    widget.setFocus()
+    sinal = getattr(widget, "textEdited", None) or getattr(widget, "currentIndexChanged", None)
+    if sinal is not None:
+        sinal.connect(lambda *_: marcar(widget, invalido=False))
+    erro(parent, msg)
+
+
 # =====================================================================  CLIENTE
 class ClienteDialog(QtWidgets.QDialog):
-    def __init__(self, db, cliente_id=None, parent=None):
+    def __init__(self, db, cliente_id=None, parent=None, nome=""):
         super().__init__(parent)
         self.db, self.cliente_id = db, cliente_id
         self.setWindowTitle("Editar cliente" if cliente_id else "Novo cliente")
         self.setMinimumWidth(560)
-        d = db.obter_cliente(cliente_id) if cliente_id else {}
+        d = db.obter_cliente(cliente_id) if cliente_id else {"nome": nome}
 
         self.nome = QtWidgets.QLineEdit(d.get("nome") or "")
         self.cpf = QtWidgets.QLineEdit(d.get("cpf_cnpj") or "")
@@ -44,6 +58,13 @@ class ClienteDialog(QtWidgets.QDialog):
         self.cep.setInputMask("00000-000;_")
         self.obs = QtWidgets.QPlainTextEdit(d.get("observacoes") or "")
         self.obs.setMaximumHeight(70)
+        self.nome.setPlaceholderText("Nome completo ou razão social")
+        self.cpf.setPlaceholderText("Só números; a formatação é automática")
+        self.cel.setPlaceholderText("(11) 91234-5678")
+        # formata ao sair do campo
+        self.cpf.editingFinished.connect(lambda: self.cpf.setText(formatar_documento(self.cpf.text())))
+        for w in (self.tel, self.cel):
+            w.editingFinished.connect(lambda w=w: w.setText(formatar_telefone(w.text())))
 
         g = QtWidgets.QGridLayout()
         g.addWidget(QtWidgets.QLabel("Nome *"), 0, 0)
@@ -86,6 +107,11 @@ class ClienteDialog(QtWidgets.QDialog):
             "cidade": self.cidade.text(), "uf": self.uf.currentText(), "cep": cep,
             "observacoes": self.obs.toPlainText(),
         }
+        if not dados["nome"].strip():
+            return _invalido(self.nome, "Informe o nome do cliente.", self)
+        dados["cpf_cnpj"] = formatar_documento(dados["cpf_cnpj"])
+        dados["telefone"] = formatar_telefone(dados["telefone"])
+        dados["celular"] = formatar_telefone(dados["celular"])
         try:
             self.cliente_id = self.db.salvar_cliente(dados, self.cliente_id)
         except ValueError as e:
@@ -110,6 +136,7 @@ class VeiculoDialog(QtWidgets.QDialog):
 
         self.placa = QtWidgets.QLineEdit(d.get("placa") or "")
         self.placa.setPlaceholderText("ABC1D23")
+        self.placa.textEdited.connect(self._placa_maiuscula)
         self.marca = QtWidgets.QLineEdit(d.get("marca") or "")
         self.modelo = QtWidgets.QLineEdit(d.get("modelo") or "")
         self.tipo = QtWidgets.QComboBox()
@@ -138,7 +165,14 @@ class VeiculoDialog(QtWidgets.QDialog):
         lay.addLayout(f)
         lay.addWidget(_botoes(self))
 
+    def _placa_maiuscula(self, txt):
+        pos = self.placa.cursorPosition()
+        self.placa.setText(txt.upper())
+        self.placa.setCursorPosition(pos)
+
     def accept(self):
+        if self.cliente.currentData() is None:
+            return _invalido(self.cliente, "Escolha o proprietário do veículo.", self)
         dados = {
             "cliente_id": self.cliente.currentData(), "placa": self.placa.text(),
             "marca": self.marca.text().strip(), "modelo": self.modelo.text().strip(),
@@ -146,12 +180,12 @@ class VeiculoDialog(QtWidgets.QDialog):
             "cor": self.cor.text().strip(), "chassi": self.chassi.text().strip().upper(),
             "motor": self.motor.text().strip(), "observacoes": self.obs.toPlainText(),
         }
-        if not (dados["placa"] or dados["modelo"]):
-            return erro(self, "Informe ao menos a placa ou o modelo do veículo.")
+        if not (dados["placa"].strip() or dados["modelo"]):
+            return _invalido(self.placa, "Informe ao menos a placa ou o modelo do veículo.", self)
         try:
             self.veiculo_id = self.db.salvar_veiculo(dados, self.veiculo_id)
         except ValueError as e:
-            return erro(self, e)
+            return _invalido(self.placa, e, self)
         super().accept()
 
 
@@ -197,6 +231,8 @@ class ItemCatalogoDialog(QtWidgets.QDialog):
                  "descricao": self.descricao.text().strip(), "unidade": self.unidade.currentText().strip(),
                  "preco": self.preco.value(), "ativo": 1 if self.ativo.isChecked() else 0,
                  "observacoes": self.obs.toPlainText()}
+        if not dados["descricao"]:
+            return _invalido(self.descricao, "Informe a descrição do item.", self)
         try:
             self.item_id = self.db.salvar_item(dados, self.item_id)
         except ValueError as e:
@@ -225,14 +261,18 @@ class SelecionarItemDialog(QtWidgets.QDialog):
         self.qtd.setDecimals(3)
         self.qtd.setRange(0.001, 99999)
         self.qtd.setValue(1)
-        self.tabela = QtWidgets.QTableWidget()
+        self.tabela = Tabela("Nada encontrado no catálogo.\nUse \"Cadastrar novo item\" abaixo.")
         preparar_tabela(self.tabela, ["Tipo", "Código", "Descrição", "Un.", "Preço"], estica=2)
+        self.tabela.horizontalHeader().setSortIndicator(2, QtCore.Qt.AscendingOrder)
         self.tabela.setSelectionMode(QtWidgets.QAbstractItemView.ExtendedSelection)
+        self.tabela.setContextMenuPolicy(QtCore.Qt.NoContextMenu)
 
         topo = QtWidgets.QHBoxLayout()
         topo.addWidget(self.busca, 1)
         topo.addWidget(self.filtro)
         rod = QtWidgets.QHBoxLayout()
+        dica = QtWidgets.QLabel("Digite para buscar · ↑↓ escolhe · Enter adiciona · Ctrl+clique marca vários")
+        dica.setStyleSheet("color:#777")
         rod.addWidget(QtWidgets.QLabel("Quantidade:"))
         rod.addWidget(self.qtd)
         rod.addStretch(1)
@@ -242,30 +282,36 @@ class SelecionarItemDialog(QtWidgets.QDialog):
         lay.addLayout(topo)
         lay.addWidget(self.tabela)
         lay.addLayout(rod)
+        lay.addWidget(dica)
         lay.addWidget(_botoes(self, "Adicionar"))
 
         self.busca.textChanged.connect(self.carregar)
         self.filtro.currentIndexChanged.connect(self.carregar)
         self.tabela.doubleClicked.connect(self.accept)
         novo.clicked.connect(self._novo)
+        self.busca.installEventFilter(self)
         self.carregar()
         self.busca.setFocus()
 
+    def eventFilter(self, obj, ev):
+        if obj is self.busca and ev.type() == QtCore.QEvent.KeyPress and ev.key() in (
+                QtCore.Qt.Key_Down, QtCore.Qt.Key_Up, QtCore.Qt.Key_PageDown, QtCore.Qt.Key_PageUp):
+            QtWidgets.QApplication.sendEvent(self.tabela, QtGui.QKeyEvent(ev.type(), ev.key(), ev.modifiers()))
+            return True
+        return super().eventFilter(obj, ev)
+
     def carregar(self):
         itens = self.db.listar_itens(self.filtro.currentData(), self.busca.text(), somente_ativos=True)
-        self.tabela.setRowCount(len(itens))
-        for r, i in enumerate(itens):
-            self.tabela.setItem(r, 0, item(TIPOS_ITEM[i["tipo"]], i))
-            self.tabela.setItem(r, 1, item(i["codigo"]))
-            self.tabela.setItem(r, 2, item(i["descricao"]))
-            self.tabela.setItem(r, 3, item(i["unidade"]))
-            self.tabela.setItem(r, 4, item(moeda(i["preco"]), alinhar_direita=True))
+        self.tabela.preencher([[item(TIPOS_ITEM[i["tipo"]], i), item(i["codigo"]), item(i["descricao"]),
+                                item(i["unidade"]), item(moeda(i["preco"]), alinhar_direita=True,
+                                                         ordenar=i["preco"])] for i in itens])
         if itens:
             self.tabela.selectRow(0)
 
     def _novo(self):
         tipo = self.filtro.currentData() or "servico"
         dlg = ItemCatalogoDialog(self.db, tipo=tipo, parent=self)
+        dlg.descricao.setText(self.busca.text())
         if dlg.exec_():
             self.busca.setText(dlg.descricao.text())
             self.carregar()
@@ -291,6 +337,7 @@ class OrdemDialog(QtWidgets.QDialog):
         self.db, self.ordem_id = db, ordem_id
         self.gerar_pdf = False
         self._carregando = False
+        self._sujo = False
         self.setWindowTitle("Editar ordem de serviço" if ordem_id else "Nova ordem de serviço")
         self.resize(980, 760)
         self.setWindowFlags(self.windowFlags() | QtCore.Qt.WindowMaximizeButtonHint)
@@ -361,20 +408,23 @@ class OrdemDialog(QtWidgets.QDialog):
                                                "Total (R$)"])
         self.tabela.verticalHeader().setVisible(False)
         self.tabela.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+        # um clique (ou começar a digitar) já edita a célula
+        self.tabela.setEditTriggers(QtWidgets.QAbstractItemView.AllEditTriggers)
         h = self.tabela.horizontalHeader()
         h.setSectionResizeMode(QtWidgets.QHeaderView.ResizeToContents)
         h.setSectionResizeMode(COL_DESC, QtWidgets.QHeaderView.Stretch)
         self.tabela.itemChanged.connect(self._item_alterado)
 
-        b_cat = QtWidgets.QPushButton("➕ Do catálogo…")
+        b_cat = QtWidgets.QPushButton("➕ Do catálogo…  (Ins)")
+        marcar(b_cat, primario=True)
         b_serv = QtWidgets.QPushButton("Serviço avulso")
         b_prod = QtWidgets.QPushButton("Produto avulso")
-        b_rem = QtWidgets.QPushButton("Remover item")
+        b_rem = QtWidgets.QPushButton("Remover item  (Del)")
         bi = QtWidgets.QHBoxLayout()
         for b in (b_cat, b_serv, b_prod, b_rem):
             bi.addWidget(b)
         bi.addStretch(1)
-        dica = QtWidgets.QLabel("Dê duplo clique em Código, Descrição, Qtd ou Vl. unit. para editar.")
+        dica = QtWidgets.QLabel("Clique na célula para editar · Tab passa para a próxima")
         dica.setStyleSheet("color:#777")
         bi.addWidget(dica)
 
@@ -406,10 +456,12 @@ class OrdemDialog(QtWidgets.QDialog):
 
         # ---- botões
         bb = QtWidgets.QHBoxLayout()
-        b_salvar = QtWidgets.QPushButton("Salvar")
-        b_pdf = QtWidgets.QPushButton("Salvar e gerar PDF")
-        b_canc = QtWidgets.QPushButton("Cancelar")
-        b_salvar.setDefault(True)
+        b_salvar = QtWidgets.QPushButton("Salvar  (Ctrl+S)")
+        b_pdf = QtWidgets.QPushButton("Salvar e gerar PDF  (Ctrl+P)")
+        b_canc = QtWidgets.QPushButton("Cancelar  (Esc)")
+        marcar(b_salvar, primario=True)
+        for b in (b_salvar, b_pdf, b_canc):
+            b.setAutoDefault(False)  # Enter não fecha a janela sem querer
         bb.addStretch(1)
         bb.addWidget(b_salvar)
         bb.addWidget(b_pdf)
@@ -442,11 +494,55 @@ class OrdemDialog(QtWidgets.QDialog):
         b_pdf.clicked.connect(self._salvar_pdf)
         b_canc.clicked.connect(self.reject)
 
+        # atalhos
+        QtWidgets.QShortcut(QtGui.QKeySequence("Ctrl+S"), self, self.accept)
+        QtWidgets.QShortcut(QtGui.QKeySequence("Ctrl+P"), self, self._salvar_pdf)
+        QtWidgets.QShortcut(QtGui.QKeySequence("Insert"), self, self._do_catalogo)
+        sc_del = QtWidgets.QShortcut(QtGui.QKeySequence("Delete"), self.tabela, self._remover)
+        sc_del.setContext(QtCore.Qt.WidgetShortcut)
+
         self._carregar_clientes(o.get("cliente_id"))
         self._carregar_veiculos(o.get("veiculo_id"))
         for i in o.get("itens", []):
             self._add_linha(i)
         self._recalcular()
+
+        # qualquer alteração marca a OS como "não salva" (para avisar ao fechar)
+        for w in (self.numero, self.km):
+            w.textEdited.connect(self._marcar_sujo)
+        for w in (self.defeito, self.obs):
+            w.textChanged.connect(self._marcar_sujo)
+        for w in (self.abertura, self.conclusao):
+            w.dateChanged.connect(self._marcar_sujo)
+        for w in (self.status, self.cliente, self.veiculo):
+            w.currentIndexChanged.connect(self._marcar_sujo)
+        self.desconto.valueChanged.connect(self._marcar_sujo)
+        self.tabela.itemChanged.connect(self._marcar_sujo)
+        self.tabela.model().rowsInserted.connect(self._marcar_sujo)
+        self.tabela.model().rowsRemoved.connect(self._marcar_sujo)
+        self._sujo = False
+        if not ordem_id and not o.get("cliente_id"):
+            self.cliente.setFocus()
+        else:
+            self.defeito.setFocus()
+
+    def _marcar_sujo(self, *_):
+        if not self._carregando:
+            self._sujo = True
+            if not self.windowTitle().endswith("*"):
+                self.setWindowTitle(self.windowTitle() + " *")
+
+    def reject(self):
+        if self._sujo:
+            r = QtWidgets.QMessageBox.question(
+                self, "Alterações não salvas", "Esta OS tem alterações que não foram salvas.\n\nDeseja salvar?",
+                QtWidgets.QMessageBox.Save | QtWidgets.QMessageBox.Discard | QtWidgets.QMessageBox.Cancel,
+                QtWidgets.QMessageBox.Save)
+            if r == QtWidgets.QMessageBox.Cancel:
+                return
+            if r == QtWidgets.QMessageBox.Save:
+                return self.accept()
+        super().reject()
 
     def _status_mudou(self, st):
         # ao concluir/entregar, preenche a data de conclusão se estiver vazia
@@ -566,6 +662,10 @@ class OrdemDialog(QtWidgets.QDialog):
     def _item_alterado(self, it):
         if self._carregando:
             return
+        if it.column() == COL_DESC and it.text().strip():
+            self._carregando = True
+            it.setBackground(QtGui.QBrush())
+            self._carregando = False
         if it.column() in (COL_QTD, COL_UNIT):
             self._carregando = True
             v = parse_num(it.text(), 1 if it.column() == COL_QTD else 0)
@@ -606,15 +706,33 @@ class OrdemDialog(QtWidgets.QDialog):
         self.accept()
 
     def accept(self):
-        if not self.cliente.currentData() or self.cliente.currentText() != self.cliente.itemText(
-                self.cliente.currentIndex()):
-            self.gerar_pdf = False
-            return erro(self, "Selecione um cliente da lista (ou cadastre um novo).")
+        digitado = self.cliente.currentText().strip()
+        if not self.cliente.currentData() or digitado != self.cliente.itemText(self.cliente.currentIndex()):
+            queria_pdf, self.gerar_pdf = self.gerar_pdf, False
+            achados = [i for i in range(self.cliente.count())
+                       if digitado.lower() in self.cliente.itemText(i).lower()]
+            if digitado and len(achados) == 1:
+                self.cliente.setCurrentIndex(achados[0])  # só um cliente combina: usa ele
+                self.gerar_pdf = queria_pdf
+                return self.accept()
+            if digitado and not achados:
+                if confirmar(self, f"O cliente \"{digitado}\" não está cadastrado.\n\nCadastrar agora?"):
+                    dlg = ClienteDialog(self.db, parent=self, nome=digitado)
+                    if dlg.exec_():
+                        self._carregar_clientes(dlg.cliente_id)
+                        self._carregar_veiculos()
+                return
+            return _invalido(self.cliente.lineEdit(), "Escolha o cliente da OS na lista "
+                                                      "(digite parte do nome para buscar).", self)
         itens = self._itens()
-        vazios = [i for i in itens if not i["descricao"]]
+        vazios = [r for r, i in enumerate(itens) if not i["descricao"]]
         if vazios:
             self.gerar_pdf = False
-            return erro(self, "Há itens sem descrição. Preencha ou remova-os.")
+            for r in vazios:
+                self.tabela.item(r, COL_DESC).setBackground(QtGui.QColor("#fbdada"))
+            self.tabela.setCurrentCell(vazios[0], COL_DESC)
+            self.tabela.editItem(self.tabela.item(vazios[0], COL_DESC))
+            return erro(self, "Há itens sem descrição (destacados em vermelho). Preencha ou remova-os.")
         dados = {
             "numero": self.numero.text(), "cliente_id": self.cliente.currentData(),
             "veiculo_id": self.veiculo.currentData(), "data_abertura": ler_data(self.abertura),
@@ -626,5 +744,8 @@ class OrdemDialog(QtWidgets.QDialog):
             self.ordem_id = self.db.salvar_ordem(dados, itens, self.ordem_id)
         except ValueError as e:
             self.gerar_pdf = False
+            if "número" in str(e):
+                return _invalido(self.numero, e, self)
             return erro(self, e)
+        self._sujo = False
         super().accept()

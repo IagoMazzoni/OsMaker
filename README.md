@@ -1,0 +1,51 @@
+# OsMaker 2.0 — Ordens de Serviço para oficina mecânica
+
+Sistema de mesa (desktop) que roda **100% offline**: nenhum acesso à internet ou rede.
+Todos os dados ficam em um único arquivo SQLite em `dados/osmaker.db`, na pasta do programa.
+
+## O que ele faz
+
+- **Ordens de serviço**: criar, editar, excluir, buscar (nº, cliente, placa, modelo, defeito), filtrar por status e período.
+  Cada OS tem cliente, veículo, KM, defeito relatado, serviços e peças (do catálogo ou avulsos), desconto, observações e status
+  (Orçamento, Aberta, Em andamento, Aguardando peças, Concluída, Entregue, Cancelada). Numeração automática sequencial.
+- **PDF da OS**: gerado na pasta configurada (padrão `Documentos\OsMaker\PDFs`) e aberto no leitor de PDF do computador.
+  Pode ser gerado de novo a qualquer momento para OS antigas.
+- **Clientes e veículos**: cadastro completo; um cliente pode ter vários veículos. Ao selecionar um cliente aparecem os veículos dele
+  e o **histórico de OS**; ao selecionar um veículo, só as OS daquele veículo.
+- **Produtos e serviços**: catálogo com código, descrição, unidade e preço. Itens podem ser desativados sem apagar.
+- **Configurações**: dados da oficina que saem no cabeçalho do PDF, textos das assinaturas e rodapé, pasta dos PDFs e **backup** do banco.
+
+A OS guarda uma cópia dos dados do cliente/veículo e dos preços no momento em que foi salva, então mudar o cadastro ou o preço
+do catálogo depois não altera OS antigas.
+
+## Como rodar (Windows)
+
+1. Instale o Python 3.10 ou mais novo (python.org), marcando **"Add Python to PATH"**.
+2. Nesta pasta, rode uma vez: `pip install -r requirements.txt` (é o único passo que precisa de internet).
+3. Dê dois cliques em `executar.bat` (ou rode `python main.py`).
+
+Para instalar no computador da oficina **sem Python e sem internet**, rode `gerar_exe.bat` em um computador com internet;
+ele cria a pasta `dist\OsMaker`. Copie essa pasta para o computador da oficina e abra `OsMaker.exe`.
+
+## Vindo da versão anterior
+
+Se o arquivo `os_sqlite.db` da versão antiga estiver na mesma pasta que o `main.py`, na primeira execução ele é copiado para
+`dados/osmaker.db` e as OS antigas são importadas (clientes e veículos são criados a partir delas). O arquivo antigo não é alterado.
+Na versão antiga o valor digitado em cada linha era o total da linha; na importação ele vira valor unitário (total ÷ quantidade).
+
+## Estrutura
+
+```
+main.py                 inicia o programa
+osmaker/database.py     banco SQLite (tabelas, regras e migração)
+osmaker/pdf_generator.py  layout do PDF
+osmaker/main_window.py  janela principal e abas
+osmaker/dialogs.py      telas de cadastro (cliente, veículo, item, OS)
+osmaker/util.py         funções auxiliares
+```
+
+Tabelas: `clientes`, `veiculos`, `itens_catalogo`, `ordens`, `ordem_itens`, `config`.
+
+## Backup
+
+Aba **Configurações → Fazer cópia de segurança**. Para restaurar, feche o programa e substitua `dados/osmaker.db` pela cópia.

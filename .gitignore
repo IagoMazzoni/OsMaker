@@ -1,1 +1,7 @@
+__pycache__/
+*.pyc
+dados/
+build/
+dist/
+*.spec
 *.pdf

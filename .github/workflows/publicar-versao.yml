@@ -1,0 +1,52 @@
+# Publica uma nova versão do OsMaker quando uma tag "vX.Y" é enviada ao GitHub.
+# Gera o OsMaker.exe no Windows, calcula o SHA-256 e cria a Release com as novidades de NOVIDADES.md.
+# Os sistemas instalados encontram essa Release ao abrir e oferecem a atualização.
+name: Publicar versão
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Conferir se a tag bate com __version__
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $versao = (Select-String -Path osmaker/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          if ($tag -ne $versao) {
+            Write-Error "A tag v$tag não bate com __version__ = $versao em osmaker/__init__.py"
+            exit 1
+          }
+
+      - name: Instalar dependências
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Gerar OsMaker.exe
+        run: python -m PyInstaller --noconfirm --onefile --windowed --name OsMaker main.py
+
+      - name: Calcular SHA-256
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash dist/OsMaker.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  OsMaker.exe" | Out-File -Encoding ascii -NoNewline dist/OsMaker.exe.sha256
+
+      - name: Criar Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: OsMaker ${{ github.ref_name }}
+          body_path: NOVIDADES.md
+          files: |
+            dist/OsMaker.exe
+            dist/OsMaker.exe.sha256

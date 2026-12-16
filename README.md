@@ -1,6 +1,7 @@
-# OsMaker 2.1 — Ordens de Serviço para oficina mecânica
+# OsMaker 2.2 — Ordens de Serviço para oficina mecânica
 
-Sistema de mesa (desktop) que roda **100% offline**: nenhum acesso à internet ou rede.
+Sistema de mesa (desktop) que funciona **offline**. A única conexão é opcional: ao abrir, ele procura uma versão nova no GitHub
+(pode ser desligada em Configurações; sem internet, nada acontece).
 Todos os dados ficam em um único arquivo SQLite em `dados/osmaker.db`, na pasta do programa.
 
 ## O que ele faz
@@ -50,8 +51,42 @@ do catálogo depois não altera OS antigas.
 2. Nesta pasta, rode uma vez: `pip install -r requirements.txt` (é o único passo que precisa de internet).
 3. Dê dois cliques em `executar.bat` (ou rode `python main.py`).
 
-Para instalar no computador da oficina **sem Python e sem internet**, rode `gerar_exe.bat` em um computador com internet;
-ele cria a pasta `dist\OsMaker`. Copie essa pasta para o computador da oficina e abra `OsMaker.exe`.
+Para instalar no computador da oficina **sem Python**, baixe o `OsMaker.exe` da página de Releases do GitHub
+(ou gere com `gerar_exe.bat`). Coloque-o numa pasta do usuário, por exemplo `C:\OsMaker\`, e abra. **Não use
+`C:\Arquivos de Programas`**: ali o Windows não deixa o programa se atualizar. O banco fica em `C:\OsMaker\dados\`.
+
+## Atualizações
+
+### Como o sistema se atualiza
+1. Ao abrir, o OsMaker.exe consulta a última Release do GitHub (limite de 3 segundos, em segundo plano).
+2. Se houver versão mais nova, aparece uma janela com as novidades e os botões **Atualizar agora** e **Depois**.
+3. Ao aceitar, ele baixa o novo `.exe`, **confere o SHA-256** (se não bater, nada é alterado), faz uma **cópia do banco**
+   em `dados\backups\` e troca o programa: o atual vira `OsMaker_antigo.exe`, o novo assume o nome e é reaberto.
+   O antigo é apagado na abertura seguinte.
+4. Sem internet a verificação falha em silêncio.
+
+**Pelo pendrive:** copie `OsMaker.exe` **e** `OsMaker.exe.sha256` para o pendrive. No computador da oficina, vá em
+Configurações → Atualizações → *Atualizar a partir de arquivo* e escolha o `.exe` do pendrive.
+
+**Importante:** a consulta usa a API pública do GitHub, então o **repositório precisa ser público** (ou as Releases
+precisam estar num repositório público). Em repositório privado a verificação sempre volta "sem atualização".
+
+### Como publicar uma nova versão
+1. Altere o número em `osmaker/__init__.py` (ex.: `__version__ = "2.3"`).
+2. Escreva as novidades em `NOVIDADES.md` (é o texto que aparece na janela de atualização).
+3. Faça o commit e crie a tag com o **mesmo número**:
+   ```
+   git commit -am "Versão 2.3"
+   git tag v2.3
+   git push
+   git push origin v2.3
+   ```
+4. O GitHub Actions (`.github/workflows/publicar-versao.yml`) gera o `OsMaker.exe` no Windows, calcula o SHA-256 e
+   cria a Release. Leva uns 5 minutos; acompanhe na aba **Actions** do repositório.
+   Se a tag não bater com `__version__`, a publicação para com erro de propósito.
+
+Sem GitHub Actions, dá para publicar à mão: rode `gerar_exe.bat`, crie a Release em GitHub → Releases → *Draft a new
+release* com a tag `v2.3` e anexe `dist\OsMaker.exe` e `dist\OsMaker.exe.sha256`.
 
 ## Vindo da versão anterior
 
@@ -68,6 +103,8 @@ osmaker/pdf_generator.py  layout do PDF
 osmaker/main_window.py  janela principal e abas
 osmaker/dialogs.py      telas de cadastro (cliente, veículo, item, OS)
 osmaker/util.py         funções auxiliares
+osmaker/atualizacao.py  busca, download, conferência e troca do .exe
+osmaker/ui_atualizacao.py  janelas da atualização
 ```
 
 Tabelas: `clientes`, `veiculos`, `itens_catalogo`, `ordens`, `ordem_itens`, `config`.

@@ -114,6 +114,7 @@ CONFIG_PADRAO = {
     "pdf_texto_rodape": "Garantia de 90 dias para serviços executados, conforme Código de Defesa do Consumidor.",
     "assinatura_oficina": "RESPONSÁVEL PELA OFICINA",
     "assinatura_cliente": "DE ACORDO / PROPRIETÁRIO",
+    "verificar_atualizacoes": "1",
 }
 
 

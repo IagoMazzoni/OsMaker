@@ -6,6 +6,8 @@ from pathlib import Path
 from PyQt5 import QtCore, QtGui, QtWidgets
 
 from . import __version__
+from . import atualizacao
+from .ui_atualizacao import GerenciadorAtualizacao
 from .database import STATUS_OS, TIPOS_ITEM
 from .dialogs import ClienteDialog, ItemCatalogoDialog, OrdemDialog, VeiculoDialog
 from .pdf_generator import gerar_pdf, nome_pdf
@@ -565,11 +567,31 @@ class AbaConfig(QtWidgets.QWidget):
         hb.addStretch(1)
         lk.addLayout(hb)
 
+        # atualizações
+        self.auto_atualizar = QtWidgets.QCheckBox("Procurar nova versão ao abrir o sistema "
+                                                  "(usa a internet só para isso; sem internet nada acontece)")
+        b_verificar = QtWidgets.QPushButton("Procurar atualização agora")
+        b_arquivo = QtWidgets.QPushButton("Atualizar a partir de arquivo (pendrive)…")
+        bu = QtWidgets.QGroupBox(f"Atualizações — versão instalada: {__version__}")
+        lu = QtWidgets.QVBoxLayout(bu)
+        lu.addWidget(self.auto_atualizar)
+        hu = QtWidgets.QHBoxLayout()
+        hu.addWidget(b_verificar)
+        hu.addWidget(b_arquivo)
+        hu.addStretch(1)
+        lu.addLayout(hu)
+
         lay = QtWidgets.QVBoxLayout(self)
         lay.addWidget(box)
         lay.addWidget(ba)
         lay.addWidget(bk)
+        lay.addWidget(bu)
         lay.addStretch(1)
+
+        b_verificar.clicked.connect(lambda: janela.atualizador.verificar(manual=True))
+        b_arquivo.clicked.connect(lambda: janela.atualizador.atualizar_de_arquivo())
+        self.auto_atualizar.toggled.connect(
+            lambda on: self.db.set_config({"verificar_atualizacoes": "1" if on else "0"}))
 
         b_pasta.clicked.connect(self._escolher_pasta)
         self.b_salvar.clicked.connect(self._salvar)
@@ -596,6 +618,9 @@ class AbaConfig(QtWidgets.QWidget):
         self.pasta.setText(cfg.get("pdf_pasta", ""))
         self.pasta.blockSignals(False)
         self.b_salvar.setEnabled(False)
+        self.auto_atualizar.blockSignals(True)
+        self.auto_atualizar.setChecked(cfg.get("verificar_atualizacoes", "1") != "0")
+        self.auto_atualizar.blockSignals(False)
         r = self.db.resumo()
         self.lbl_db.setText(f"Arquivo do banco: {self.db.caminho}\n"
                             f"{r['clientes']} clientes · {r['veiculos']} veículos · {r['ordens']} OS "
@@ -655,6 +680,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.db = db
         self.config_local = QtCore.QSettings("OsMaker", "OsMaker")
         self.acoes = AcoesOS(self)
+        self.atualizador = GerenciadorAtualizacao(self)
         self.setWindowTitle(f"OsMaker {__version__} — Ordens de Serviço")
         self.resize(1200, 760)
 
@@ -666,7 +692,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.abas.addTab(self.aba_os, "Ordens de serviço  (F1)")
         self.abas.addTab(self.aba_cli, "Clientes e veículos  (F2)")
         self.abas.addTab(self.aba_cat, "Produtos e serviços  (F3)")
-        self.abas.addTab(self.aba_cfg, "Configurações  (F4)")
+        rolagem = QtWidgets.QScrollArea()
+        rolagem.setWidgetResizable(True)
+        rolagem.setFrameShape(QtWidgets.QFrame.NoFrame)
+        rolagem.setWidget(self.aba_cfg)
+        rolagem.focar_busca = self.aba_cfg.focar_busca
+        self.abas.addTab(rolagem, "Configurações  (F4)")
         self.setCentralWidget(self.abas)
 
         # atalhos globais
@@ -692,6 +723,11 @@ class MainWindow(QtWidgets.QMainWindow):
         if self.db.get_config().get("oficina_nome") in ("", "Minha Oficina"):
             self.statusBar().showMessage("Dica: preencha os dados da oficina em Configurações (F4) "
                                          "para aparecerem no PDF.", 15000)
+
+        atualizacao.limpar_versao_antiga()
+        if atualizacao.empacotado() and self.db.get_config().get("verificar_atualizacoes", "1") != "0":
+            # espera a janela aparecer; a consulta roda em segundo plano e não trava nada
+            QtCore.QTimer.singleShot(2000, lambda: self.atualizador.verificar())
 
     def _ir_aba(self, i):
         self.abas.setCurrentIndex(i)

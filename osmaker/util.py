@@ -15,6 +15,12 @@ def pasta_app():
     return Path(__file__).resolve().parent.parent
 
 
+def recurso(nome):
+    """Arquivo da pasta osmaker/recursos (funciona também dentro do .exe)."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / "osmaker" / "recursos" / nome
+
+
 def pasta_pdf_padrao():
     docs = Path.home() / "Documents"
     if not docs.exists():

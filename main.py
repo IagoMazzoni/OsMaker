@@ -13,7 +13,8 @@ from PyQt5 import QtCore, QtWidgets
 
 from osmaker.database import Database
 from osmaker.main_window import MainWindow
-from osmaker.util import ESTILO, pasta_app
+from osmaker.util import ESTILO, pasta_app, recurso
+from PyQt5 import QtGui
 
 
 def caminho_banco():
@@ -32,6 +33,14 @@ def main():
     app.setApplicationName("OsMaker")
     app.setStyle("Fusion")
     app.setStyleSheet(ESTILO)
+    app.setWindowIcon(QtGui.QIcon(str(recurso("icone.png"))))
+    if sys.platform == "win32":
+        # faz a barra de tarefas do Windows mostrar o ícone do OsMaker, e não o do Python
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("OsMaker.OrdensDeServico")
+        except Exception:  # noqa: BLE001
+            pass
     fonte = app.font()
     fonte.setPointSize(int(QtCore.QSettings("OsMaker", "OsMaker").value("fonte", 10)))
     app.setFont(fonte)

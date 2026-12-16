@@ -1,4 +1,4 @@
-# OsMaker 2.2 — Ordens de Serviço para oficina mecânica
+# OsMaker 2.3 — Ordens de Serviço para oficina mecânica
 
 Sistema de mesa (desktop) que funciona **offline**. A única conexão é opcional: ao abrir, ele procura uma versão nova no GitHub
 (pode ser desligada em Configurações; sem internet, nada acontece).

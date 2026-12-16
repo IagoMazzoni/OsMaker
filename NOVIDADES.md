@@ -1,4 +1,3 @@
-## Novidades da versão 2.2
+## Novidades da versão 2.3
 
-- O sistema avisa quando há uma versão nova e se atualiza sozinho, com cópia de segurança do banco antes.
-- Também é possível atualizar a partir de um pendrive (Configurações → Atualizações).
+- O OsMaker agora tem logo própria: aparece no atalho, no arquivo OsMaker.exe, na barra de tarefas e nas janelas.
